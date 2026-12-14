@@ -11,6 +11,7 @@ from PyInstaller.utils.hooks import collect_all, collect_submodules
 ROOT = Path(SPECPATH).parent
 IS_MAC = sys.platform == "darwin"
 APP_NAME = "CapCut 자동편집기"
+ICON = str(ROOT / "desktop" / "icon.png")  # PyInstaller 가 Pillow 로 .icns / .ico 로 바꿔 씀
 
 datas = [
     (str(ROOT / "app" / "ui.html"), "app"),
@@ -56,7 +57,7 @@ exe = EXE(
     name="CapCutAutoEditor",
     console=False,  # 콘솔 창 없이 앱 창만. 로그는 데이터 폴더의 app.log
     argv_emulation=False,
-    icon=None,
+    icon=ICON,
 )
 coll = COLLECT(exe, a.binaries, a.datas, name="CapCutAutoEditor")
 
@@ -64,7 +65,7 @@ if IS_MAC:
     app = BUNDLE(
         coll,
         name=f"{APP_NAME}.app",
-        icon=None,
+        icon=ICON,
         bundle_identifier="io.github.kyleleechangkyu.capcut-auto-editor",
         info_plist={
             "CFBundleDisplayName": APP_NAME,
