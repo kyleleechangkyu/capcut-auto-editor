@@ -21,18 +21,26 @@ _FILES = ("settings.json", "style_profile.json")
 
 def _candidates() -> List[Path]:
     """Spotlight 로 'CapCut 자동편집기.command' 가 있는 폴더를 찾습니다."""
+    # 'CapCut*.command' 를 FSName 으로 바로 찾으면 맥에 따라 0개가 나옵니다(한글 파일 이름의
+    # 유니코드 정규화 차이로 추정, 2026-12-14 실제 맥에서 확인). 여러 질의를 합치고
+    # .command 로 끝나는지는 여기서 거릅니다.
+    queries = (
+        "kMDItemFSName == 'CapCut*'c",
+        "kMDItemDisplayName == 'CapCut*.command'c",
+    )
+    lines: List[str] = []
+    for q in queries:
+        try:
+            res = subprocess.run(["/usr/bin/mdfind", q], capture_output=True, text=True, timeout=20)
+            lines += res.stdout.splitlines()
+        except (OSError, subprocess.SubprocessError):
+            pass
     out: List[Path] = []
-    try:
-        res = subprocess.run(
-            ["/usr/bin/mdfind", "kMDItemFSName == 'CapCut*.command'c"],
-            capture_output=True, text=True, timeout=20,
-        )
-        lines = res.stdout.splitlines()
-    except (OSError, subprocess.SubprocessError):
-        lines = []
-    for line in lines:
+    for line in dict.fromkeys(lines):
+        if not line.endswith(".command") or "/.Trash/" in line:
+            continue
         d = Path(line).parent
-        if (d / "agent").is_dir() and (d / "app").is_dir() and "/.Trash/" not in line:
+        if d not in out and (d / "agent").is_dir() and (d / "app").is_dir():
             out.append(d)
     return out
 
@@ -51,7 +59,12 @@ def _best(cands: List[Path]) -> Optional[Path]:
 
 
 def run() -> Optional[Path]:
-    if not (FROZEN and IS_MAC) or _MARK.exists():
+    if not (FROZEN and IS_MAC):
+        return None
+    try:  # 표시가 비어 있으면(전에 못 찾았으면) 다시 찾아봅니다
+        if _MARK.exists() and _MARK.read_text(encoding="utf-8").strip():
+            return None
+    except OSError:
         return None
     found = None
     try:
