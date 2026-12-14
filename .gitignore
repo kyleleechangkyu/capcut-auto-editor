@@ -41,3 +41,8 @@ GitHub에 올리기.command
 DJ_AI_Timeline/
 Korean Morphological Analysis.md
 *.zip
+
+# Windows 빌드 산출물
+bin/
+build/
+dist/

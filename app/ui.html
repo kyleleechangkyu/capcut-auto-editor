@@ -382,6 +382,13 @@ td.d{color:var(--ink-muted);font-weight:400}
           <input type="text" id="font" list="font-list" placeholder="폰트 검색…" autocomplete="off">
           <datalist id="font-list"></datalist>
         </div>
+        <div class="row">
+          <div>
+            <div class="lab">CapCut 초안 폴더</div>
+            <div class="hint">CapCut 설정의 '초안 위치'. 비워두면 자동으로 찾습니다</div>
+          </div>
+          <input type="text" id="drafts-dir" placeholder="자동으로 찾기" spellcheck="false">
+        </div>
       </details>
     </div>
   </section>
@@ -488,6 +495,7 @@ async function boot(){
   renderSegs();
   renderSeeds();
   $("#prompt").value = STATE.transcribe_prompt || "";
+  if(document.activeElement !== $("#drafts-dir")) $("#drafts-dir").value = STATE.drafts_dir_setting || "";
   renderFont();
   renderSL();
 }
@@ -598,6 +606,11 @@ $("#prompt").addEventListener("input", () => {
   pt = setTimeout(() => save({transcribe:{initial_prompt: $("#prompt").value}}), 500);
 });
 
+$("#drafts-dir").addEventListener("change", async () => {
+  await save({capcut_drafts: $("#drafts-dir").value.trim().replace(/^"(.*)"$/, "$1")});
+  boot();
+});
+
 $("#seg-sl").addEventListener("click", e => {
   const b = e.target.closest("button[data-sl]");
   if(!b) return;
@@ -659,7 +672,7 @@ drop.addEventListener("click", e => { if(!e.target.closest("#pick")) $("#pick").
 
 $("#pick").addEventListener("click", async e => {
   e.stopPropagation();
-  if(STATE && STATE.platform === "darwin"){
+  if(STATE && (STATE.platform === "darwin" || STATE.platform === "win32")){
     const r = await api("/api/pick", {method:"POST"});
     if(r.path) start(r.path);
   } else {

@@ -13,8 +13,9 @@ from pathlib import Path
 from typing import Any, Dict
 
 from .defaults import DEFAULTS, PRESETS
+from .paths import DATA_ROOT
 
-APP_ROOT = Path(__file__).resolve().parent.parent
+APP_ROOT = DATA_ROOT  # 쓰기 가능한 데이터 폴더 (paths.py 참고)
 SETTINGS_PATH = APP_ROOT / "settings.json"
 
 
@@ -28,6 +29,8 @@ MAC_DRAFT_CANDIDATES = [
 ]
 
 WIN_DRAFT_CANDIDATES = [
+    r"%LOCALAPPDATA%\CapCut\User Data\Projects\com.lveditor.draft",
+    r"%LOCALAPPDATA%\CapCut Drafts",
     r"~\AppData\Local\CapCut\User Data\Projects\com.lveditor.draft",
     r"~\AppData\Local\JianyingPro\User Data\Projects\com.lveditor.draft",
 ]
@@ -89,7 +92,7 @@ class Config(dict):
 def find_capcut_drafts() -> Path | None:
     candidates = WIN_DRAFT_CANDIDATES if sys.platform == "win32" else MAC_DRAFT_CANDIDATES
     for cand in candidates:
-        p = Path(os.path.expanduser(cand))
+        p = Path(os.path.expandvars(os.path.expanduser(cand)))
         if p.is_dir():
             return p
     return None
@@ -124,6 +127,17 @@ def load() -> Config:
             cfg["capcut_drafts"] = str(found)
 
     return cfg
+
+
+def user_setting(key: str) -> Any:
+    """settings.json 에 사용자가 직접 넣은 값(자동 탐색 결과가 아닌 것)."""
+    if not SETTINGS_PATH.exists():
+        return None
+    try:
+        with open(SETTINGS_PATH, "r", encoding="utf-8") as fh:
+            return (json.load(fh) or {}).get(key)
+    except (OSError, ValueError):
+        return None
 
 
 def save_user_settings(patch: Dict[str, Any]) -> Dict[str, Any]:

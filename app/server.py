@@ -29,6 +29,9 @@ ROOT = APP_DIR.parent
 sys.path.insert(0, str(ROOT))
 
 from agent import config as config_mod  # noqa: E402
+from agent import paths  # noqa: E402
+
+APP_DIR = paths.RESOURCE_ROOT / "app"  # exe로 묶였을 때도 ui.html 을 찾도록
 from agent.defaults import PRESETS  # noqa: E402
 
 VIDEO_EXT = {".mp4", ".mov", ".m4v", ".avi", ".mkv", ".webm"}
@@ -41,11 +44,34 @@ _FONTS_DIR = Path.home() / "Library" / "Containers" / "com.lemon.lvoverseas" / "
 _FONT_EXT = {".otf", ".ttf", ".ttc"}
 
 
+def _font_dirs() -> List[Path]:
+    if sys.platform == "darwin":
+        return [_FONTS_DIR]
+    if sys.platform == "win32":
+        # Windows의 CapCut은 샌드박스가 없어 시스템·사용자 폰트를 경로로 그대로 읽습니다
+        import os
+        windir = Path(os.environ.get("WINDIR") or r"C:\Windows")
+        local = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local")
+        return [windir / "Fonts", local / "Microsoft" / "Windows" / "Fonts"]
+    return []
+
+
 def _list_fonts() -> List[Dict[str, str]]:
-    if sys.platform != "darwin" or not _FONTS_DIR.is_dir():
-        return []
     out = []
-    for p in _FONTS_DIR.iterdir():
+    for d in _font_dirs():
+        if d.is_dir():
+            out.extend(_fonts_in(d))
+    seen, uniq = set(), []
+    for f in sorted(out, key=lambda f: f["name"]):
+        if f["path"] not in seen:
+            seen.add(f["path"])
+            uniq.append(f)
+    return uniq
+
+
+def _fonts_in(folder: Path) -> List[Dict[str, str]]:
+    out = []
+    for p in folder.iterdir():
         if p.is_file() and p.suffix.lower() in _FONT_EXT:
             # macOS 파일시스템은 한글 파일명을 NFD(자모 분해형)로 돌려주는데
             # 사람이 타이핑하는 건 보통 NFC(완성형)라, 정규화 없이 두면 폰트
@@ -214,10 +240,10 @@ def _result_payload(r) -> Dict[str, Any]:
 def _checks(cfg) -> List[Dict[str, Any]]:
     out = []
 
-    ff = shutil.which("ffmpeg")
+    ff = paths.tool("ffmpeg") and paths.tool("ffprobe")
     out.append({
         "key": "ffmpeg", "label": "ffmpeg", "ok": bool(ff),
-        "hint": "" if ff else "터미널에서  brew install ffmpeg",
+        "hint": "" if ff else paths.install_hint(),
     })
 
     try:
@@ -245,7 +271,10 @@ def _checks(cfg) -> List[Dict[str, Any]]:
     out.append({
         "key": "drafts", "label": "CapCut 초안 폴더", "ok": ok,
         "value": drafts,
-        "hint": "" if ok else "CapCut을 한 번 실행해 프로젝트를 하나 만든 뒤 새로고침해 주세요.",
+        "hint": "" if ok else (
+            "CapCut을 한 번 실행해 프로젝트를 하나 만든 뒤 새로고침해 주세요. "
+            "초안 위치를 바꿨다면 '세부 설정 > CapCut 초안 폴더'에 그 경로를 넣어 주세요."
+        ),
     })
     return out
 
@@ -295,6 +324,41 @@ def _list_text_presets(cfg) -> List[Dict[str, str]]:
 
 # ---------------------------------------------------------------- 맥 연동
 
+_WIN_PICK_PS = r"""
+Add-Type -AssemblyName System.Windows.Forms
+$owner = New-Object System.Windows.Forms.Form -Property @{TopMost=$true; ShowInTaskbar=$false}
+$d = New-Object System.Windows.Forms.OpenFileDialog
+$d.Title = '편집할 영상을 고르세요'
+$d.Filter = '영상|*.mp4;*.mov;*.m4v;*.avi;*.mkv;*.webm|모든 파일|*.*'
+if ($d.ShowDialog($owner) -eq [System.Windows.Forms.DialogResult]::OK) {
+  [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+  [Console]::Out.Write($d.FileName)
+}
+"""
+
+
+def _win_pick_file() -> Optional[str]:
+    """Windows 기본 파일 선택창 (영상을 업로드·복사하지 않고 경로만 받음)."""
+    import base64
+
+    enc = base64.b64encode(_WIN_PICK_PS.encode("utf-16-le")).decode("ascii")
+    try:
+        res = subprocess.run(
+            ["powershell", "-NoProfile", "-STA", "-ExecutionPolicy", "Bypass", "-EncodedCommand", enc],
+            capture_output=True, timeout=600, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    path = (res.stdout or b"").decode("utf-8", errors="replace").strip().lstrip("\ufeff")
+    return path or None
+
+
+def _pick_file() -> Optional[str]:
+    if sys.platform == "win32":
+        return _win_pick_file()
+    return _mac_pick_file()
+
+
 def _mac_pick_file() -> Optional[str]:
     """맥 기본 파일 선택창을 띄웁니다 (영상을 복사하지 않아도 됨)."""
     if sys.platform != "darwin":
@@ -327,6 +391,15 @@ def _reveal(path: str) -> None:
 def _open_capcut() -> None:
     if sys.platform == "darwin":
         subprocess.run(["open", "-a", "CapCut"], check=False)
+    elif sys.platform == "win32":
+        import os
+
+        local = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local")
+        for exe in (local / "CapCut" / "Apps" / "CapCut.exe",
+                    Path(os.environ.get("ProgramFiles") or r"C:\Program Files") / "CapCut" / "CapCut.exe"):
+            if exe.is_file():
+                subprocess.Popen([str(exe)], close_fds=True)
+                return
 
 
 # ---------------------------------------------------------------- HTTP
@@ -387,6 +460,7 @@ class Handler(BaseHTTPRequestHandler):
             self._json({
                 "checks": _checks(cfg),
                 "drafts_dir": cfg.get("capcut_drafts") or "",
+                "drafts_dir_setting": config_mod.user_setting("capcut_drafts") or "",
                 "text_presets": _list_text_presets(cfg),
                 "text_preset_path": cfg.get("text_preset_path") or "",
                 "presets": cfg.get("presets"),
@@ -422,7 +496,7 @@ class Handler(BaseHTTPRequestHandler):
         route = urllib.parse.urlparse(self.path).path
 
         if route == "/api/pick":
-            path = _mac_pick_file()
+            path = _pick_file()
             self._json({"path": path or ""})
             return
 
@@ -517,6 +591,11 @@ def _free_port(preferred: int = 8756) -> int:
 
 
 def main() -> int:
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(errors="replace")  # Windows 콘솔(cp949)에서 특수문자로 죽지 않게
+        except (AttributeError, ValueError):
+            pass
     _sweep_media(force=True)
     port = _free_port()
     httpd = ThreadingHTTPServer(("127.0.0.1", port), Handler)
@@ -528,7 +607,9 @@ def main() -> int:
     print("  이 창은 닫지 마세요. 종료하려면 Ctrl+C")
     print("─" * 46)
 
-    threading.Timer(0.8, lambda: webbrowser.open(url)).start()
+    import os
+    if not os.environ.get("CAPCUT_AUTOEDITOR_NO_BROWSER"):
+        threading.Timer(0.8, lambda: webbrowser.open(url)).start()
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:

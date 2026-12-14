@@ -9,18 +9,25 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import List, Tuple
 
+from .paths import install_hint, tool
+
 
 class FFmpegMissing(RuntimeError):
     pass
 
 
 def _run(cmd: List[str]) -> subprocess.CompletedProcess:
+    exe = tool(cmd[0])
+    if not exe:
+        raise FFmpegMissing(f"ffmpeg / ffprobe 를 찾을 수 없습니다. {install_hint()}")
     try:
-        return subprocess.run(cmd, capture_output=True, text=True)
+        # 한글 파일명이 섞인 출력도 Windows(cp949)에서 깨지지 않게 UTF-8로 읽습니다
+        return subprocess.run(
+            [exe, *cmd[1:]], capture_output=True, text=True,
+            encoding="utf-8", errors="replace",
+        )
     except FileNotFoundError as exc:
-        raise FFmpegMissing(
-            "ffmpeg / ffprobe 를 찾을 수 없습니다.  brew install ffmpeg  으로 설치해 주세요."
-        ) from exc
+        raise FFmpegMissing(f"ffmpeg / ffprobe 를 찾을 수 없습니다. {install_hint()}") from exc
 
 
 @dataclass

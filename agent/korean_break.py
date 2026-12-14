@@ -28,7 +28,9 @@ from pathlib import Path
 from dataclasses import dataclass
 from typing import List, Optional, Tuple
 
-_APP_ROOT = Path(__file__).resolve().parent.parent
+from .paths import DATA_ROOT, IS_WIN
+
+_APP_ROOT = DATA_ROOT
 _JAR_PATH = _APP_ROOT / "KoreanAnalyzer-master" / "KoreanAnalyzer-0.2.2.3-jar-with-dependencies.jar"
 _DRIVER_DIR = Path(__file__).resolve().parent / "assets" / "korean_break"
 
@@ -161,16 +163,27 @@ def _analyze(lines: List[str]) -> Optional[List[Optional[List[WordInfo]]]]:
             in_path = Path(tmp) / "in.txt"
             out_path = Path(tmp) / "out.txt"
             in_path.write_text(stdin_text, encoding="utf-8")
-            shell_cmd = "{java} -cp {cp} BreakAnalyzer < {inp} > {outp} 2>/dev/null".format(
-                java=shlex.quote(java),
-                cp=shlex.quote(f"{_JAR_PATH}:{_DRIVER_DIR}"),
-                inp=shlex.quote(str(in_path)),
-                outp=shlex.quote(str(out_path)),
-            )
             # 끝났는지는 출력 파일의 ###END### 개수로 직접 봅니다(줄마다 정확히 하나).
             # 다 쓰였으면 안 죽는 JVM을 바로 죽여서, 항상 최대 시간(90초)을 기다리던
             # 것을 분석이 끝나는 즉시(보통 10~30초)로 줄입니다.
-            proc = subprocess.Popen(["/bin/bash", "-c", shell_cmd], start_new_session=True)
+            if IS_WIN:
+                # Windows엔 bash가 없으므로 파일 핸들로 직접 연결합니다(종료 감지는 같음).
+                fin = open(in_path, "rb")
+                fout = open(out_path, "wb")
+                proc = subprocess.Popen(
+                    [java, "-Dfile.encoding=UTF-8", "-cp", f"{_JAR_PATH}{os.pathsep}{_DRIVER_DIR}", "BreakAnalyzer"],
+                    stdin=fin, stdout=fout, stderr=subprocess.DEVNULL,
+                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                )
+            else:
+                shell_cmd = "{java} -cp {cp} BreakAnalyzer < {inp} > {outp} 2>/dev/null".format(
+                    java=shlex.quote(java),
+                    cp=shlex.quote(f"{_JAR_PATH}:{_DRIVER_DIR}"),
+                    inp=shlex.quote(str(in_path)),
+                    outp=shlex.quote(str(out_path)),
+                )
+                fin = fout = None
+                proc = subprocess.Popen(["/bin/bash", "-c", shell_cmd], start_new_session=True)
             deadline = time.time() + 90
             try:
                 while time.time() < deadline:
@@ -186,13 +199,19 @@ def _analyze(lines: List[str]) -> Optional[List[Optional[List[WordInfo]]]]:
             finally:
                 if proc.poll() is None:
                     try:
-                        os.killpg(proc.pid, signal.SIGKILL)
+                        if IS_WIN:
+                            proc.kill()
+                        else:
+                            os.killpg(proc.pid, signal.SIGKILL)
                     except OSError:
                         pass
                 try:
                     proc.wait(timeout=5)
                 except subprocess.SubprocessError:
                     pass
+                for fh in (fin, fout):
+                    if fh is not None:
+                        fh.close()
             stdout_text = out_path.read_text(encoding="utf-8", errors="replace")
     except (OSError, subprocess.SubprocessError):
         return None

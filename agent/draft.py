@@ -79,7 +79,7 @@ def default_text_style() -> Optional[SeedStyle]:
         raw = _load_json(_DEFAULT_TEXT_STYLE_PATH)
     except (OSError, json.JSONDecodeError):
         return None
-    return SeedStyle(
+    seed = SeedStyle(
         segment=raw.get("segment") or {},
         materials=raw.get("materials") or {},
         render_index=int(raw.get("render_index") or 14000),
@@ -88,6 +88,18 @@ def default_text_style() -> Optional[SeedStyle]:
         version=raw.get("version") or {},
         description=raw.get("description") or "기본 스타일",
     )
+    _drop_missing_fonts(seed)
+    return seed
+
+
+def _drop_missing_fonts(seed: "SeedStyle") -> None:
+    """기본 스타일에 저장된 폰트가 이 컴퓨터에 없으면(다른 맥, Windows) 경로를 비워
+    CapCut 기본 폰트로 쓰게 합니다. 없는 경로를 남겨두면 자막이 안 보일 수 있습니다."""
+    for item in seed.materials.get("texts", []) or []:
+        fp = item.get("font_path")
+        if fp and not Path(fp).is_file():
+            apply_font_override(seed, "")
+            return
 
 
 def scan_seed(draft_dir: Path) -> SeedStyle:
@@ -967,7 +979,7 @@ def _sanitize_scaffold(draft_dir: Path, material, sound_meta: Sequence[Optional[
     settings = draft_dir / "draft_settings"
     if settings.is_file():
         settings.write_text(
-            "[General]\ncloud_last_modify_platform=mac\n"
+            f"[General]\ncloud_last_modify_platform={'windows' if sys.platform == 'win32' else 'mac'}\n"
             f"draft_create_time={now_s}\ndraft_last_edit_time={now_s}\n"
             "real_edit_keys=0\nreal_edit_seconds=0\ntimeline_use_split_scene=true\n",
             encoding="utf-8",
@@ -987,11 +999,17 @@ def _finalize(
     plat = dict(content.get("platform") or {})
     plat["os"] = os_name
     if seed and seed.platform:
-        # 견본에서 읽은 앱 버전을 따라가면 호환성이 가장 좋습니다
-        for key in ("app_version", "app_id", "app_source", "device_id", "hard_disk_id", "mac_address"):
+        # 견본에서 읽은 앱 버전을 따라가면 호환성이 가장 좋습니다.
+        # 단, 다른 OS에서 뽑은 견본(예: 맥에서 만든 기본 스타일을 Windows에서 쓸 때)이면
+        # 기기 고유값은 가져오지 않고 os 도 이 컴퓨터 기준으로 둡니다.
+        same_os = seed.platform.get("os", os_name) == os_name
+        keys = ("app_version", "app_id", "app_source")
+        if same_os:
+            keys += ("device_id", "hard_disk_id", "mac_address")
+        for key in keys:
             if seed.platform.get(key):
                 plat[key] = seed.platform[key]
-        plat["os"] = seed.platform.get("os", os_name)
+        plat["os"] = os_name
     content["platform"] = plat
     content["last_modified_platform"] = copy.deepcopy(plat)
 
@@ -1010,8 +1028,8 @@ def _finalize(
     meta.update({
         "draft_id": str(uuid.uuid4()).upper(),
         "draft_name": draft_name,
-        "draft_fold_path": str(draft_dir),
-        "draft_root_path": str(draft_dir.parent),
+        "draft_fold_path": draft_dir.as_posix() if sys.platform == "win32" else str(draft_dir),
+        "draft_root_path": draft_dir.parent.as_posix() if sys.platform == "win32" else str(draft_dir.parent),
         "draft_cover": "",
         "tm_duration": duration_us,
         "tm_draft_create": now_us,

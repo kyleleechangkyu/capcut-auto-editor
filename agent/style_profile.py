@@ -20,7 +20,9 @@ import unicodedata
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
-APP_ROOT = Path(__file__).resolve().parent.parent
+from .paths import DATA_ROOT
+
+APP_ROOT = DATA_ROOT
 PROFILE_PATH = APP_ROOT / "style_profile.json"
 
 US = 1_000_000
