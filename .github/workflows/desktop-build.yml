@@ -145,6 +145,11 @@ jobs:
           $new = Get-Content "$data/app.log" -ErrorAction SilentlyContinue | Select-Object -Skip $before
           Write-Host "---- app.log (이번 실행) ----"; $new
           $starts = @($new | Where-Object { $_ -like "*자동편집기 시작*" }).Count
+          if ($alive -and -not $ok -and -not $IsWindows) {
+            Write-Host "---- 멈춘 위치 (sample) ----"
+            sample $p.Id 3 2>&1 | Select-String -Pattern "Thread_|Python|_Py|objc|webview|select|wait|lock" | Select-Object -First 80
+            Write-Host "---- app.log 전체 끝부분 ----"; Get-Content "$data/app.log" -ErrorAction SilentlyContinue | Select-Object -Last 30
+          }
           if ($alive) { Stop-Process -Id $p.Id -Force }
           Write-Host "alive=$alive server=$ok starts=$starts"
           if (-not ($alive -and $ok)) { throw "앱 창 모드가 유지되지 않음" }
