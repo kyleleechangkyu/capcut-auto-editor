@@ -31,7 +31,23 @@ from typing import List, Optional, Tuple
 from .paths import DATA_ROOT, IS_WIN
 
 _APP_ROOT = DATA_ROOT
-_JAR_PATH = _APP_ROOT / "KoreanAnalyzer-master" / "KoreanAnalyzer-0.2.2.3-jar-with-dependencies.jar"
+_JAR_NAME = Path("KoreanAnalyzer-master") / "KoreanAnalyzer-0.2.2.3-jar-with-dependencies.jar"
+
+
+def _jar_path() -> Path:
+    # 데이터 폴더에 없으면, 예전 .command 폴더(데스크탑 앱으로 옮겨온 경우)에 있는 것을 씁니다
+    from .paths import legacy_root
+
+    own = _APP_ROOT / _JAR_NAME
+    if own.exists():
+        return own
+    old = legacy_root()
+    if old and (old / _JAR_NAME).exists():
+        return old / _JAR_NAME
+    return own
+
+
+_JAR_PATH = _jar_path()
 _DRIVER_DIR = Path(__file__).resolve().parent / "assets" / "korean_break"
 
 # 종결어미(EF, EFN, EFQ, EFA, EFI, EFR, EFH, EFO 등 — 문장이 끝나는 곳)
@@ -172,7 +188,7 @@ def _analyze(lines: List[str]) -> Optional[List[Optional[List[WordInfo]]]]:
                 fout = open(out_path, "wb")
                 proc = subprocess.Popen(
                     [java, "-Dfile.encoding=UTF-8", "-cp", f"{_JAR_PATH}{os.pathsep}{_DRIVER_DIR}", "BreakAnalyzer"],
-                    stdin=fin, stdout=fout, stderr=subprocess.DEVNULL,
+                    stdin=fin, stdout=fout, stderr=subprocess.DEVNULL, cwd=str(_APP_ROOT),
                     creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
                 )
             else:
@@ -183,7 +199,9 @@ def _analyze(lines: List[str]) -> Optional[List[Optional[List[WordInfo]]]]:
                     outp=shlex.quote(str(out_path)),
                 )
                 fin = fout = None
-                proc = subprocess.Popen(["/bin/bash", "-c", shell_cmd], start_new_session=True)
+                # jar 가 작업 폴더에 사전 캐시(conf/ data/ models/)를 풀어놓으므로 데이터 폴더에서 실행
+                # (데스크탑 앱은 작업 폴더가 / 라서 쓰기가 안 됨)
+                proc = subprocess.Popen(["/bin/bash", "-c", shell_cmd], start_new_session=True, cwd=str(_APP_ROOT))
             deadline = time.time() + 90
             try:
                 while time.time() < deadline:

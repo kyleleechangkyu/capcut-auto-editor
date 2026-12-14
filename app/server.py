@@ -590,7 +590,8 @@ def _free_port(preferred: int = 8756) -> int:
     return 0
 
 
-def main() -> int:
+def start_server():
+    """서버를 만들어 (httpd, url) 을 돌려줍니다. serve_forever() 는 부르는 쪽에서."""
     for stream in (sys.stdout, sys.stderr):
         try:
             stream.reconfigure(errors="replace")  # Windows 콘솔(cp949)에서 특수문자로 죽지 않게
@@ -599,7 +600,11 @@ def main() -> int:
     _sweep_media(force=True)
     port = _free_port()
     httpd = ThreadingHTTPServer(("127.0.0.1", port), Handler)
-    url = f"http://127.0.0.1:{port}/"
+    return httpd, f"http://127.0.0.1:{port}/"
+
+
+def main() -> int:
+    httpd, url = start_server()
 
     print("─" * 46)
     print("  CapCut 자동 편집기가 열렸습니다")

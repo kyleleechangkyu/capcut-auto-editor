@@ -1,0 +1,80 @@
+"""데스크탑 앱 진입점 (맥 .app / Windows exe).
+
+로컬 서버(app/server.py)를 뒤에서 띄우고, 그 화면을 브라우저 대신 앱 자체 창(pywebview)에
+보여줍니다. 창을 닫으면 앱이 끝납니다.
+
+CAPCUT_AUTOEDITOR_HEADLESS=1 이면 창 없이 서버만 돌립니다(자동 테스트용).
+"""
+
+from __future__ import annotations
+
+import os
+import sys
+import threading
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from agent import paths  # noqa: E402
+
+paths.redirect_logs()
+
+from agent import migrate  # noqa: E402
+
+migrate.run()  # korean_break 를 불러오기 전에 (예전 폴더의 형태소 분석기 경로를 알아야 함)
+
+from app import server  # noqa: E402
+
+VIDEO_TYPES = ("영상 파일 (*.mp4;*.mov;*.m4v;*.avi;*.mkv;*.webm)", "모든 파일 (*.*)")
+
+
+class Api:
+    """화면(JS)에서 window.pywebview.api.* 로 부르는 기능."""
+
+    def __init__(self) -> None:
+        self.window = None
+
+    def pick_video(self) -> str:
+        import webview
+
+        try:
+            kind = webview.FileDialog.OPEN
+        except AttributeError:  # 예전 pywebview
+            kind = webview.OPEN_DIALOG
+        res = self.window.create_file_dialog(kind, allow_multiple=False, file_types=VIDEO_TYPES)
+        if not res:
+            return ""
+        return res[0] if isinstance(res, (list, tuple)) else str(res)
+
+
+def main() -> int:
+    httpd, url = server.start_server()
+    print(f"CapCut 자동편집기 시작: {url}", flush=True)
+
+    if os.environ.get("CAPCUT_AUTOEDITOR_HEADLESS"):
+        try:
+            httpd.serve_forever()
+        except KeyboardInterrupt:
+            pass
+        return 0
+
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+
+    import webview
+
+    api = Api()
+    api.window = webview.create_window(
+        "CapCut 자동편집기", url, js_api=api,
+        width=1180, height=860, min_size=(900, 640),
+        background_color="#090909", text_select=True,
+    )
+    webview.start()
+    httpd.shutdown()
+    print("종료했습니다.", flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

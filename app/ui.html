@@ -672,6 +672,12 @@ drop.addEventListener("click", e => { if(!e.target.closest("#pick")) $("#pick").
 
 $("#pick").addEventListener("click", async e => {
   e.stopPropagation();
+  // 데스크탑 앱: 앱 자체의 파일 선택창 (영상을 복사·업로드하지 않고 경로만 받음)
+  if(window.pywebview && window.pywebview.api && window.pywebview.api.pick_video){
+    const path = await window.pywebview.api.pick_video();
+    if(path) start(path);
+    return;
+  }
   if(STATE && (STATE.platform === "darwin" || STATE.platform === "win32")){
     const r = await api("/api/pick", {method:"POST"});
     if(r.path) start(r.path);

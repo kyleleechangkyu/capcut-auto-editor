@@ -1,0 +1,166 @@
+name: Desktop build
+
+# 맥(.app)과 Windows(exe) 데스크탑 앱을 만들고, 각 OS에서 실제로 처음부터 끝까지 한 번 돌려 봅니다.
+#  1) 창 없이(headless) 서버만 띄워 업로드 → 음성 인식 → 컷 → 자막 → CapCut 초안 생성 확인
+#  2) 앱 창 모드로 켜서 20초 동안 죽지 않고 화면이 응답하는지 확인
+# 결과 zip 은 실행 결과의 Artifacts 에, v로 시작하는 태그를 올리면 Releases 에도 올라갑니다.
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+    paths-ignore: ["**.md"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            zip: CapCut-AutoEditor-windows.zip
+          - os: macos-latest   # Apple Silicon
+            zip: CapCut-AutoEditor-mac.zip
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: 패키지 설치
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r desktop/requirements.txt
+
+      - name: ffmpeg 받기 (Windows, LGPL)
+        if: runner.os == 'Windows'
+        run: |
+          $zip = "$env:RUNNER_TEMP\ffmpeg.zip"
+          Invoke-WebRequest "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-lgpl.zip" -OutFile $zip
+          Expand-Archive $zip "$env:RUNNER_TEMP\ffmpeg"
+          $dir = Get-ChildItem "$env:RUNNER_TEMP\ffmpeg" -Directory | Select-Object -First 1
+          New-Item -ItemType Directory -Force bin | Out-Null
+          Copy-Item "$($dir.FullName)\bin\ffmpeg.exe","$($dir.FullName)\bin\ffprobe.exe" bin\
+          Copy-Item "$($dir.FullName)\LICENSE.txt" bin\FFMPEG-LICENSE.txt
+
+      - name: ffmpeg 받기 (맥, Apple Silicon 정적 빌드)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -e
+          mkdir -p bin "$RUNNER_TEMP/ff"
+          for t in ffmpeg ffprobe; do
+            curl -fsSL -o "$RUNNER_TEMP/ff/$t.zip" "https://ffmpeg.martin-riedl.de/redirect/latest/macos/arm64/release/$t.zip"
+            unzip -o -q "$RUNNER_TEMP/ff/$t.zip" -d bin
+          done
+          chmod +x bin/ffmpeg bin/ffprobe
+          file bin/ffmpeg
+          otool -L bin/ffmpeg | head -5
+          printf 'ffmpeg/ffprobe static build by https://ffmpeg.martin-riedl.de (GPL). Source: https://ffmpeg.org\n' > bin/FFMPEG-LICENSE.txt
+
+      - name: ffmpeg 확인
+        run: |
+          $ff = if ($IsWindows) { "bin\ffmpeg.exe" } else { "bin/ffmpeg" }
+          & $ff -version | Select-Object -First 1
+
+      - name: 앱 빌드
+        run: pyinstaller desktop/capcut_auto_editor.spec --noconfirm
+
+      - name: 배포 폴더 정리 + 한글 경로에 설치
+        run: |
+          if ($IsWindows) {
+            Move-Item dist\CapCutAutoEditor "dist\CapCut 자동편집기"
+            Copy-Item "windows\시작하기.txt" "dist\CapCut 자동편집기"
+            "APP_EXE=C:\테스트 폴더\CapCut 자동편집기\CapCutAutoEditor.exe" >> $env:GITHUB_ENV
+            New-Item -ItemType Directory -Force "C:\테스트 폴더" | Out-Null
+            Copy-Item -Recurse "dist\CapCut 자동편집기" "C:\테스트 폴더"
+            New-Item -ItemType Directory -Force "$env:LOCALAPPDATA\CapCut\User Data\Projects\com.lveditor.draft" | Out-Null
+          } else {
+            Remove-Item -Recurse -Force dist/CapCutAutoEditor
+            $dest = "$env:HOME/테스트 폴더"
+            New-Item -ItemType Directory -Force $dest | Out-Null
+            ditto "dist/CapCut 자동편집기.app" "$dest/CapCut 자동편집기.app"
+            "APP_EXE=$dest/CapCut 자동편집기.app/Contents/MacOS/CapCutAutoEditor" >> $env:GITHUB_ENV
+            New-Item -ItemType Directory -Force "$env:HOME/Movies/CapCut/User Data/Projects/com.lveditor.draft" | Out-Null
+            codesign -dv "dist/CapCut 자동편집기.app" 2>&1 | Select-Object -First 3
+          }
+          Get-ChildItem dist | Select-Object Name
+
+      - name: 테스트용 영어 음성 만들기
+        run: |
+          $wav = Join-Path $env:RUNNER_TEMP "speech.wav"
+          $text = "Hello everyone. Today I will show you how this automatic editor works."
+          if ($IsWindows) {
+            Add-Type -AssemblyName System.Speech
+            $s = New-Object System.Speech.Synthesis.SpeechSynthesizer
+            $s.SetOutputToWaveFile($wav); $s.Speak($text); $s.Dispose()
+          } else {
+            say -o "$env:RUNNER_TEMP/speech.aiff" $text
+            bin/ffmpeg -v error -y -i "$env:RUNNER_TEMP/speech.aiff" $wav
+          }
+          (Get-Item $wav).Length
+
+      - name: 1) 편집을 끝까지 돌려보기 (창 없이)
+        env:
+          CAPCUT_AUTOEDITOR_HEADLESS: "1"
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP "app1.out"
+          $p = Start-Process -FilePath $env:APP_EXE -PassThru -RedirectStandardOutput $out -RedirectStandardError "$out.err"
+          $ff = if ($IsWindows) { "bin\ffmpeg.exe" } else { "bin/ffmpeg" }
+          try {
+            python tests/smoke_test.py --ffmpeg $ff --speech (Join-Path $env:RUNNER_TEMP "speech.wav") --model tiny --language en
+            if ($LASTEXITCODE -ne 0) { throw "smoke test failed" }
+          } finally {
+            if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
+            $log = if ($IsWindows) { "$env:LOCALAPPDATA\CapCut자동편집기\app.log" } else { "$env:HOME/Library/Application Support/CapCut자동편집기/app.log" }
+            Write-Host "---- app.log ----"; Get-Content $log -ErrorAction SilentlyContinue | Select-Object -Last 40
+          }
+
+      - name: 2) 앱 창으로 켜서 20초 버티는지
+        run: |
+          $p = Start-Process -FilePath $env:APP_EXE -PassThru
+          $ok = $false
+          for ($i = 0; $i -lt 40; $i++) {
+            Start-Sleep -Seconds 1
+            if ($p.HasExited) { break }
+            try { Invoke-RestMethod "http://127.0.0.1:8756/api/state" -TimeoutSec 3 | Out-Null; $ok = $true } catch {}
+          }
+          $alive = -not $p.HasExited
+          $log = if ($IsWindows) { "$env:LOCALAPPDATA\CapCut자동편집기\app.log" } else { "$env:HOME/Library/Application Support/CapCut자동편집기/app.log" }
+          Write-Host "---- app.log ----"; Get-Content $log -ErrorAction SilentlyContinue | Select-Object -Last 40
+          if ($alive) { Stop-Process -Id $p.Id -Force }
+          Write-Host "alive=$alive server=$ok"
+          if (-not ($alive -and $ok)) { throw "앱 창 모드가 유지되지 않음" }
+
+      - name: zip
+        run: |
+          if ($IsWindows) {
+            Compress-Archive -Path "dist\CapCut 자동편집기" -DestinationPath "dist\${{ matrix.zip }}"
+          } else {
+            ditto -c -k --sequesterRsrc --keepParent "dist/CapCut 자동편집기.app" "dist/${{ matrix.zip }}"
+          }
+          Get-Item "dist/${{ matrix.zip }}" | Select-Object Name, Length
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.zip }}
+          path: dist/${{ matrix.zip }}
+          compression-level: 0
+
+      - name: 릴리스에 올리기 (태그일 때만)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/${{ matrix.zip }}
