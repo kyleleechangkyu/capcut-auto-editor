@@ -72,7 +72,7 @@ def transcribe(
     whisper = _load_model(model, device, compute_type)
 
     segments, _info = whisper.transcribe(
-        str(wav),
+        _read_wav(wav),
         language=language or None,
         word_timestamps=True,
         vad_filter=True,
@@ -108,6 +108,24 @@ def transcribe(
         save_cache(cache_path, utterances)
 
     return utterances
+
+
+def _read_wav(path: Path):
+    """audio.extract_wav() 가 만든 16kHz 모노 PCM wav 를 float32 배열로 읽습니다.
+
+    경로를 그대로 넘기면 faster-whisper 가 PyAV 로 다시 디코딩하는데, PyAV 새 버전과
+    인자가 맞지 않아 실패하는 경우가 있습니다(open() got an unexpected keyword argument
+    'metadata_errors'). 이미 전사용 wav 를 만들어 두었으니 직접 읽어 넘깁니다.
+    """
+    import wave
+
+    import numpy as np
+
+    with wave.open(str(path), "rb") as wf:
+        if wf.getsampwidth() != 2 or wf.getnchannels() != 1 or wf.getframerate() != 16000:
+            return str(path)  # 예상과 다른 형식이면 faster-whisper 에 맡깁니다
+        frames = wf.readframes(wf.getnframes())
+    return np.frombuffer(frames, dtype=np.int16).astype(np.float32) / 32768.0
 
 
 def save_cache(path: Path, utterances: List[Utterance]) -> None:
