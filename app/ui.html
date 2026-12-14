@@ -268,6 +268,31 @@ td.d{color:var(--ink-muted);font-weight:400}
   color:var(--ink-muted);font-size:12px;letter-spacing:-0.12px}
 
 .hidden{display:none!important}
+
+/* ── 준비 화면: 넓은 창에선 드롭존 | 설정 두 칸으로 — 앱을 켰을 때 스크롤 없이 한 화면에 ── */
+.ready-side{margin-top:var(--s-md)}
+@media (min-width: 1000px){
+  .wrap,.top-nav,.foot{max-width:1180px}
+  #view-run,#view-done,#view-error{max-width:880px;margin:0 auto}
+  #view-ready .hero{padding:var(--s-xl) 0 var(--s-lg)}
+  .ready-grid{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);
+    gap:var(--s-md);align-items:stretch}
+  .ready-grid .drop{display:flex;flex-direction:column;justify-content:center;padding:var(--s-xxl) var(--s-xl)}
+  .ready-grid .ready-side{margin-top:0;align-self:start;
+    max-height:calc(100vh - 56px - 230px);overflow:auto}
+  .wrap{padding-bottom:var(--s-lg)}
+  .foot{margin-top:var(--s-lg)}
+}
+/* 노트북처럼 세로가 낮은 화면: 제목·여백을 줄여 한 화면에 */
+@media (min-width: 1000px) and (max-height: 860px){
+  #view-ready .display-lg{font-size:40px}
+  #view-ready .hero{padding:var(--s-md) 0 var(--s-md)}
+  #view-ready .hero p{font-size:16px;margin-top:var(--s-sm)}
+  .ready-grid .ready-side{max-height:calc(100vh - 56px - 190px)}
+  .ready-side .row{padding-top:12px;padding-bottom:12px}
+  .wrap{padding-bottom:var(--s-sm)}
+  .foot{margin-top:var(--s-sm)}
+}
 .actions{display:flex;gap:var(--s-xs);flex-wrap:wrap}
 
 @media (max-width:720px){
@@ -298,6 +323,7 @@ td.d{color:var(--ink-muted);font-weight:400}
          자막까지 얹은 CapCut 초안을 만듭니다.</p>
     </div>
 
+    <div class="ready-grid">
     <div class="drop" id="drop">
       <svg class="glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4">
         <path d="M12 16.5V4m0 0L7.5 8.5M12 4l4.5 4.5" stroke-linecap="round" stroke-linejoin="round"/>
@@ -310,7 +336,7 @@ td.d{color:var(--ink-muted);font-weight:400}
         큰 파일은 <b style="color:var(--ink-muted)">파일 선택</b>이 훨씬 빠릅니다 — 복사하지 않고 원본을 그대로 씁니다</p>
     </div>
 
-    <div class="card" style="margin-top:var(--s-md)">
+    <div class="card ready-side">
       <div class="row">
         <div>
           <div class="lab">컷 세기</div>
@@ -391,6 +417,7 @@ td.d{color:var(--ink-muted);font-weight:400}
         </div>
       </details>
     </div>
+    </div><!-- /ready-grid -->
   </section>
 
   <!-- ══════════ 진행 ══════════ -->

@@ -55,6 +55,21 @@ class Api:
         return res[0] if isinstance(res, (list, tuple)) else str(res)
 
 
+def _fit_to_screen(webview):
+    """창을 화면 크기에 맞춰 가운데에 엽니다. 화면(ui.html)은 가로 1000px 이상이면 두 칸으로
+    바뀌어 세로 약 700px 안에 다 들어가므로, 노트북 화면에서도 켜자마자 스크롤이 생기지 않습니다."""
+    want_w, want_h = 1280, 860
+    try:
+        sc = webview.screens[0]
+        sw, sh = int(sc.width), int(sc.height)
+    except Exception:  # noqa: BLE001 — 화면 정보를 못 얻으면 기본 크기
+        return want_w, 820, None, None
+    # 메뉴 막대·Dock(작업 표시줄)·제목 막대 몫을 빼고 맞춤
+    w = max(900, min(want_w, sw - 80))
+    h = max(600, min(want_h, sh - 110))
+    return w, h, max(0, (sw - w) // 2), max(0, (sh - h) // 2 - 10)
+
+
 def main() -> int:
     httpd, url = server.start_server()
     print(f"CapCut 자동편집기 시작: {url}", flush=True)
@@ -75,9 +90,10 @@ def main() -> int:
     import webview
 
     api = Api()
+    width, height, x, y = _fit_to_screen(webview)
     api.window = webview.create_window(
         "CapCut 자동편집기", url, js_api=api,
-        width=1180, height=860, min_size=(900, 640),
+        width=width, height=height, x=x, y=y, min_size=(900, 600),
         background_color="#090909", text_select=True,
     )
     webview.start()
