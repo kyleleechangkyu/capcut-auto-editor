@@ -3,25 +3,40 @@
 영상 하나를 넣으면 **컷 편집 + 자막**이 끝난 CapCut 초안이 만들어집니다.
 완성본이 아니라 **초안**입니다 — CapCut에서 열어 손보고 내보내세요.
 
-## 준비물
+## 설치와 실행
 
-- **macOS** + **CapCut 데스크탑 앱** (초안을 CapCut 초안 폴더에 직접 씁니다)
-- **Homebrew** — 없으면 첫 실행 때 설치 명령을 안내합니다 (ffmpeg 설치용)
-- **python3** — 없으면 터미널에서 `xcode-select --install`
-- 그 외(ffmpeg, faster-whisper, pycapcut)는 첫 실행 때 자동으로 설치됩니다
+### Windows
+
+1. [Releases](https://github.com/kyleleechangkyu/capcut-auto-editor/releases/latest)에서
+   `CapCut-AutoEditor-windows.zip` 을 받아 **압축을 풉니다**.
+2. 폴더 안의 **`CapCutAutoEditor.exe`** 를 더블클릭 → 브라우저에 화면이 열립니다.
+   - "Windows의 PC 보호" 창이 뜨면 **추가 정보 → 실행** (서명되지 않은 앱이라 뜨는 안내)
+   - 같이 뜨는 검은 창은 닫지 마세요. 닫으면 앱이 꺼집니다.
+3. 영상을 끌어다 놓거나 **파일 선택** → 끝나면 CapCut을 껐다 켜서 새 초안을 엽니다.
+
+설치할 것이 없습니다 (ffmpeg·음성 인식 엔진이 들어 있음). 설정과 결과는
+`%LOCALAPPDATA%\CapCut자동편집기` 에 저장됩니다.
+
+### macOS
+
+준비물: **CapCut 데스크탑 앱**, **Homebrew**(없으면 첫 실행 때 설치 명령을 안내합니다),
+**python3**(없으면 터미널에서 `xcode-select --install`).
+
+**`CapCut 자동편집기.command` 를 더블클릭** → 브라우저 화면이 열립니다 → 영상을 끌어다 놓으면 끝.
+처음 한 번은 ffmpeg·faster-whisper·pycapcut 설치가 돌아 몇 분 걸립니다. 그 다음부터는 바로 열립니다.
+
+### 공통
+
+- 첫 편집 때 음성 인식 모델(약 1.6GB)을 한 번 내려받습니다.
+- CapCut을 한 번 실행해 프로젝트를 하나 만들어 두어야 초안 폴더를 찾습니다. 초안 위치를
+  바꿨다면 화면의 **세부 설정 › CapCut 초안 폴더**에 그 경로를 넣으세요.
 
 ### 선택: 자막 끊는 지점을 형태소 분석으로
 
 `java` 와 KoreanAnalyzer(`KoreanAnalyzer-master/KoreanAnalyzer-0.2.2.3-jar-with-dependencies.jar`)를
-이 폴더에 두면 자막을 문장·화제 단위로 더 자연스럽게 끊습니다. 용량(약 190MB) 때문에
-저장소에는 넣지 않았고, **없어도 앱은 글자 수 기준으로 정상 동작**합니다.
-
-## 쓰는 법
-
-**`CapCut 자동편집기.command` 를 더블클릭** → 브라우저 화면이 열립니다 → 영상을 끌어다 놓으면 끝.
-
-처음 한 번은 설치가 돌아 몇 분 걸립니다. 그 다음부터는 바로 열립니다.
-(첫 편집 때 음성 인식 모델 약 1.6GB를 한 번 내려받습니다)
+앱 데이터 폴더(맥은 이 폴더, Windows는 `%LOCALAPPDATA%\CapCut자동편집기`)에 두면 자막을
+문장·화제 단위로 더 자연스럽게 끊습니다. 용량(약 190MB) 때문에 넣지 않았고,
+**없어도 앱은 글자 수 기준으로 정상 동작**합니다.
 
 ## 자막 스타일
 
@@ -46,7 +61,7 @@ CapCut의 텍스트 템플릿·말풍선·애니메이션은 코드로 만들 �
 
 ## 알아둘 것
 
-- 넣은 영상은 `~/Movies/CapCut 자동편집기 미디어/` 에 보관됩니다 (CapCut이 macOS
+- (맥) 넣은 영상은 `~/Movies/CapCut 자동편집기 미디어/` 에 보관됩니다 (CapCut이 macOS
   샌드박스로 실행돼 데스크탑·문서·다운로드 폴더의 파일은 읽지 못하기 때문입니다).
   **여기 파일을 옮기거나 지우면** CapCut에서 "미디어를 찾을 수 없음"이 뜹니다.
   (`파일 선택`으로 이미 이 폴더 안의 파일을 고르면 복사하지 않고, 바깥의 파일을
@@ -57,7 +72,9 @@ CapCut의 텍스트 템플릿·말풍선·애니메이션은 코드로 만들 �
 ## 폴더 구조
 
 ```
-CapCut 자동편집기.command   ← 이것만 더블클릭
+CapCut 자동편집기.command   ← (맥) 이것만 더블클릭
+windows/                   Windows exe 빌드 설정 (GitHub Actions 가 빌드·테스트)
+tests/smoke_test.py        실행 중인 앱으로 편집을 끝까지 돌려보는 점검
 app/server.py              로컬 앱 서버
 app/ui.html                화면
 agent/audio.py             ffmpeg — 오디오 추출, 영상 정보
@@ -67,6 +84,7 @@ agent/subtitles.py         자막 줄 나누기 + SRT
 agent/korean_break.py      형태소 분석으로 자막 끊는 지점 찾기 (없으면 자동으로 꺼짐)
 agent/draft.py             CapCut 초안 쓰기 + 스타일 복제
 agent/defaults.py          기본값
+agent/paths.py             앱/데이터 폴더, ffmpeg 위치 (맥·Windows·exe 공통)
 settings.json              화면에서 바꾼 설정 (자동 생성)
 work/                      리포트·자막·중간 결과
 ```
