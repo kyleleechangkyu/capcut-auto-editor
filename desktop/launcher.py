@@ -8,10 +8,16 @@ CAPCUT_AUTOEDITOR_HEADLESS=1 이면 창 없이 서버만 돌립니다(자동 테
 
 from __future__ import annotations
 
+import multiprocessing
 import os
 import sys
 import threading
 from pathlib import Path
+
+# 앱으로 묶이면 라이브러리가 띄우는 보조 프로세스(multiprocessing)가 이 파일을 다시 실행합니다.
+# 이게 없으면 그때마다 앱이 통째로 하나 더 켜집니다(창이 두 개 뜸). 반드시 맨 위에서.
+if __name__ == "__main__":
+    multiprocessing.freeze_support()
 
 ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
@@ -52,6 +58,10 @@ class Api:
 def main() -> int:
     httpd, url = server.start_server()
     print(f"CapCut 자동편집기 시작: {url}", flush=True)
+    try:  # 자동 테스트가 실제 주소를 알 수 있게
+        (paths.DATA_ROOT / "last_url.txt").write_text(url, encoding="utf-8")
+    except OSError:
+        pass
 
     if os.environ.get("CAPCUT_AUTOEDITOR_HEADLESS"):
         try:

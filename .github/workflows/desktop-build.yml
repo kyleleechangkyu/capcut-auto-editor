@@ -130,19 +130,25 @@ jobs:
 
       - name: 2) 앱 창으로 켜서 20초 버티는지
         run: |
+          $data = if ($IsWindows) { "$env:LOCALAPPDATA\CapCut자동편집기" } else { "$env:HOME/Library/Application Support/CapCut자동편집기" }
+          Remove-Item "$data/last_url.txt" -ErrorAction SilentlyContinue
+          $before = (Get-Content "$data/app.log" -ErrorAction SilentlyContinue | Measure-Object -Line).Lines
           $p = Start-Process -FilePath $env:APP_EXE -PassThru
           $ok = $false
-          for ($i = 0; $i -lt 40; $i++) {
+          for ($i = 0; $i -lt 30; $i++) {
             Start-Sleep -Seconds 1
             if ($p.HasExited) { break }
-            try { Invoke-RestMethod "http://127.0.0.1:8756/api/state" -TimeoutSec 3 | Out-Null; $ok = $true } catch {}
+            $url = Get-Content "$data/last_url.txt" -ErrorAction SilentlyContinue
+            if ($url) { try { Invoke-RestMethod "$($url)api/state" -TimeoutSec 5 | Out-Null; $ok = $true } catch {} }
           }
           $alive = -not $p.HasExited
-          $log = if ($IsWindows) { "$env:LOCALAPPDATA\CapCut자동편집기\app.log" } else { "$env:HOME/Library/Application Support/CapCut자동편집기/app.log" }
-          Write-Host "---- app.log ----"; Get-Content $log -ErrorAction SilentlyContinue | Select-Object -Last 40
+          $new = Get-Content "$data/app.log" -ErrorAction SilentlyContinue | Select-Object -Skip $before
+          Write-Host "---- app.log (이번 실행) ----"; $new
+          $starts = @($new | Where-Object { $_ -like "*자동편집기 시작*" }).Count
           if ($alive) { Stop-Process -Id $p.Id -Force }
-          Write-Host "alive=$alive server=$ok"
+          Write-Host "alive=$alive server=$ok starts=$starts"
           if (-not ($alive -and $ok)) { throw "앱 창 모드가 유지되지 않음" }
+          if ($starts -ne 1) { throw "앱이 $starts 번 시작됨 (한 번이어야 함)" }
 
       - name: zip
         run: |

@@ -582,6 +582,9 @@ def _stages():
 def _free_port(preferred: int = 8756) -> int:
     for port in range(preferred, preferred + 30):
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            # 서버 자신(allow_reuse_address)과 같은 조건으로 확인 — 방금 끈 앱의 포트도 다시 씀
+            if sys.platform != "win32":
+                s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             try:
                 s.bind(("127.0.0.1", port))
                 return port
