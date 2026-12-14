@@ -39,7 +39,7 @@ for pkg in pkgs:
     hiddenimports += h
 
 a = Analysis(
-    [str(ROOT / "desktop" / "app.py")],
+    [str(ROOT / "desktop" / "launcher.py")],
     pathex=[str(ROOT)],
     binaries=binaries,
     datas=datas,
