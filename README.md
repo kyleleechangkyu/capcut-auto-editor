@@ -5,25 +5,39 @@
 
 ## 설치와 실행
 
-### Windows
+맥과 Windows 모두 **데스크탑 앱**으로 받아서 바로 쓸 수 있습니다. 설치할 것이 없습니다
+(ffmpeg·음성 인식 엔진이 앱 안에 들어 있음). 화면은 앱 자체 창에 뜹니다.
 
-1. [Releases](https://github.com/kyleleechangkyu/capcut-auto-editor/releases/latest)에서
-   `CapCut-AutoEditor-windows.zip` 을 받아 **압축을 풉니다**.
-2. 폴더 안의 **`CapCutAutoEditor.exe`** 를 더블클릭 → 브라우저에 화면이 열립니다.
-   - "Windows의 PC 보호" 창이 뜨면 **추가 정보 → 실행** (서명되지 않은 앱이라 뜨는 안내)
-   - 같이 뜨는 검은 창은 닫지 마세요. 닫으면 앱이 꺼집니다.
+### 맥 (Apple Silicon)
+
+1. `CapCut-AutoEditor-mac.zip` 을 받아 풀고, **`CapCut 자동편집기.app`** 을 응용 프로그램 폴더로 옮깁니다.
+2. 처음 한 번은 "확인되지 않은 개발자" 경고가 뜹니다(서명하지 않은 앱).
+   **시스템 설정 › 개인정보 보호 및 보안** 맨 아래의 **그래도 열기**를 누르면 그다음부터는 바로 열립니다.
 3. 영상을 끌어다 놓거나 **파일 선택** → 끝나면 CapCut을 껐다 켜서 새 초안을 엽니다.
 
-설치할 것이 없습니다 (ffmpeg·음성 인식 엔진이 들어 있음). 설정과 결과는
-`%LOCALAPPDATA%\CapCut자동편집기` 에 저장됩니다.
+설정·결과·로그(`app.log`)는 `~/Library/Application Support/CapCut자동편집기` 에 저장됩니다.
+예전 `.command` 방식을 쓰던 맥이면 처음 켤 때 그 폴더의 설정·패턴 학습 결과를 자동으로 이어받고,
+형태소 분석기도 그 자리에 있는 것을 씁니다.
 
-### macOS
+### Windows
 
-준비물: **CapCut 데스크탑 앱**, **Homebrew**(없으면 첫 실행 때 설치 명령을 안내합니다),
-**python3**(없으면 터미널에서 `xcode-select --install`).
+1. `CapCut-AutoEditor-windows.zip` 을 받아 **압축을 풉니다**.
+2. 폴더 안의 **`CapCutAutoEditor.exe`** 를 더블클릭 → 앱 창이 열립니다.
+   "Windows의 PC 보호" 창이 뜨면 **추가 정보 → 실행** (서명되지 않은 앱이라 뜨는 안내).
 
-**`CapCut 자동편집기.command` 를 더블클릭** → 브라우저 화면이 열립니다 → 영상을 끌어다 놓으면 끝.
-처음 한 번은 ffmpeg·faster-whisper·pycapcut 설치가 돌아 몇 분 걸립니다. 그 다음부터는 바로 열립니다.
+설정·결과·로그는 `%LOCALAPPDATA%\CapCut자동편집기` 에 저장됩니다.
+
+### 앱 받는 곳
+
+[Releases](https://github.com/kyleleechangkyu/capcut-auto-editor/releases/latest)에 올라간 zip을 받습니다.
+앱은 [Desktop build](.github/workflows/desktop-build.yml)가 GitHub의 맥·Windows 서버에서 만들고,
+각 OS에서 실제로 편집(음성 인식 → 컷 → 자막 → CapCut 초안)과 앱 창 실행을 확인한 뒤 내보냅니다.
+
+### 소스로 실행 (맥, 개발용)
+
+준비물: **CapCut 데스크탑 앱**, **Homebrew**, **python3**.
+**`CapCut 자동편집기.command` 를 더블클릭** → 브라우저에 화면이 열립니다.
+처음 한 번은 ffmpeg·faster-whisper·pycapcut 설치가 돌아 몇 분 걸립니다.
 
 ### 공통
 
@@ -73,7 +87,9 @@ CapCut의 텍스트 템플릿·말풍선·애니메이션은 코드로 만들 �
 
 ```
 CapCut 자동편집기.command   ← (맥) 이것만 더블클릭
-windows/                   Windows exe 빌드 설정 (GitHub Actions 가 빌드·테스트)
+desktop/launcher.py        데스크탑 앱 진입점 (서버 + 앱 창, pywebview)
+desktop/capcut_auto_editor.spec  맥 .app / Windows exe 빌드 설정 (PyInstaller)
+agent/migrate.py           데스크탑 앱 첫 실행 때 예전 .command 폴더 설정 이어받기
 tests/smoke_test.py        실행 중인 앱으로 편집을 끝까지 돌려보는 점검
 app/server.py              로컬 앱 서버
 app/ui.html                화면
