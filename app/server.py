@@ -593,6 +593,20 @@ def _free_port(preferred: int = 8756) -> int:
     return 0
 
 
+class _LocalServer(ThreadingHTTPServer):
+    """127.0.0.1 전용 서버. 기본 server_bind() 는 socket.getfqdn() 으로 이 컴퓨터 이름을
+    역조회하는데, 맥에서 네트워크 상태에 따라 수십 초씩 멈춥니다(앱이 안 켜지는 것처럼 보임)."""
+
+    daemon_threads = True
+
+    def server_bind(self) -> None:
+        import socketserver
+
+        socketserver.TCPServer.server_bind(self)
+        self.server_name = "127.0.0.1"
+        self.server_port = self.server_address[1]
+
+
 def start_server():
     """서버를 만들어 (httpd, url) 을 돌려줍니다. serve_forever() 는 부르는 쪽에서."""
     for stream in (sys.stdout, sys.stderr):
@@ -602,7 +616,7 @@ def start_server():
             pass
     _sweep_media(force=True)
     port = _free_port()
-    httpd = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    httpd = _LocalServer(("127.0.0.1", port), Handler)
     return httpd, f"http://127.0.0.1:{port}/"
 
 
