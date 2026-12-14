@@ -33,3 +33,11 @@ Claude outputs/
 # 실행 로그
 install.log
 app.log
+
+# 개인 작업용 — 공유 저장소에는 올리지 않음 (로컬에는 그대로 둠)
+CLAUDE.md
+DESIGN-framer.md
+GitHub에 올리기.command
+DJ_AI_Timeline/
+Korean Morphological Analysis.md
+*.zip

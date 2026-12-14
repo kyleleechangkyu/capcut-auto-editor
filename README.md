@@ -3,6 +3,19 @@
 영상 하나를 넣으면 **컷 편집 + 자막**이 끝난 CapCut 초안이 만들어집니다.
 완성본이 아니라 **초안**입니다 — CapCut에서 열어 손보고 내보내세요.
 
+## 준비물
+
+- **macOS** + **CapCut 데스크탑 앱** (초안을 CapCut 초안 폴더에 직접 씁니다)
+- **Homebrew** — 없으면 첫 실행 때 설치 명령을 안내합니다 (ffmpeg 설치용)
+- **python3** — 없으면 터미널에서 `xcode-select --install`
+- 그 외(ffmpeg, faster-whisper, pycapcut)는 첫 실행 때 자동으로 설치됩니다
+
+### 선택: 자막 끊는 지점을 형태소 분석으로
+
+`java` 와 KoreanAnalyzer(`KoreanAnalyzer-master/KoreanAnalyzer-0.2.2.3-jar-with-dependencies.jar`)를
+이 폴더에 두면 자막을 문장·화제 단위로 더 자연스럽게 끊습니다. 용량(약 190MB) 때문에
+저장소에는 넣지 않았고, **없어도 앱은 글자 수 기준으로 정상 동작**합니다.
+
 ## 쓰는 법
 
 **`CapCut 자동편집기.command` 를 더블클릭** → 브라우저 화면이 열립니다 → 영상을 끌어다 놓으면 끝.
