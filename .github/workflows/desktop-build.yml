@@ -48,18 +48,14 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r ${{ matrix.reqs }}
 
-      - name: ffmpeg 받기 (Windows, LGPL, 공유 DLL 빌드 — ffmpeg·ffprobe 가 DLL 을 나눠 써서 작음)
+      - name: ffmpeg 받기 (Windows, 테스트 영상 만들기용 — 앱에는 넣지 않음. 앱은 PyAV 로 처리)
         if: runner.os == 'Windows'
         run: |
           $zip = "$env:RUNNER_TEMP\ffmpeg.zip"
-          Invoke-WebRequest "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-lgpl-shared.zip" -OutFile $zip
+          Invoke-WebRequest "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-lgpl.zip" -OutFile $zip
           Expand-Archive $zip "$env:RUNNER_TEMP\ffmpeg"
           $dir = Get-ChildItem "$env:RUNNER_TEMP\ffmpeg" -Directory | Select-Object -First 1
-          New-Item -ItemType Directory -Force bin | Out-Null
-          Copy-Item "$($dir.FullName)\bin\ffmpeg.exe","$($dir.FullName)\bin\ffprobe.exe" bin\
-          Copy-Item "$($dir.FullName)\bin\*.dll" bin\
-          Copy-Item "$($dir.FullName)\LICENSE.txt" bin\FFMPEG-LICENSE.txt
-          Get-ChildItem bin | Select-Object Name, Length
+          "FF=$($dir.FullName)\bin\ffmpeg.exe" >> $env:GITHUB_ENV
 
       - name: ffmpeg 받기 (맥, Apple Silicon 정적 빌드)
         if: runner.os == 'macOS'
@@ -72,14 +68,14 @@ jobs:
             unzip -o -q "$RUNNER_TEMP/ff/$t.zip" -d bin
           done
           chmod +x bin/ffmpeg bin/ffprobe
+          echo "FF=$PWD/bin/ffmpeg" >> "$GITHUB_ENV"
           file bin/ffmpeg
           otool -L bin/ffmpeg | head -5
           printf 'ffmpeg/ffprobe static build by https://ffmpeg.martin-riedl.de (GPL). Source: https://ffmpeg.org\n' > bin/FFMPEG-LICENSE.txt
 
       - name: ffmpeg 확인
         run: |
-          $ff = if ($IsWindows) { "bin\ffmpeg.exe" } else { "bin/ffmpeg" }
-          & $ff -version | Select-Object -First 1
+          & $env:FF -version | Select-Object -First 1
 
       - name: 앱 빌드
         run: pyinstaller ${{ matrix.spec }} --noconfirm
@@ -130,7 +126,7 @@ jobs:
             $s.SetOutputToWaveFile($wav); $s.Speak($text); $s.Dispose()
           } else {
             say -o "$env:RUNNER_TEMP/speech.aiff" $text
-            bin/ffmpeg -v error -y -i "$env:RUNNER_TEMP/speech.aiff" $wav
+            & $env:FF -v error -y -i "$env:RUNNER_TEMP/speech.aiff" $wav
           }
           (Get-Item $wav).Length
 
@@ -140,9 +136,8 @@ jobs:
         run: |
           $out = Join-Path $env:RUNNER_TEMP "app1.out"
           $p = Start-Process -FilePath $env:APP_EXE -PassThru -RedirectStandardOutput $out -RedirectStandardError "$out.err"
-          $ff = if ($IsWindows) { "bin\ffmpeg.exe" } else { "bin/ffmpeg" }
           try {
-            python tests/smoke_test.py --ffmpeg $ff --speech (Join-Path $env:RUNNER_TEMP "speech.wav") --model tiny --language en
+            python tests/smoke_test.py --ffmpeg $env:FF --speech (Join-Path $env:RUNNER_TEMP "speech.wav") --model tiny --language en
             if ($LASTEXITCODE -ne 0) { throw "smoke test failed" }
           } finally {
             if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
@@ -158,11 +153,13 @@ jobs:
           $before = (Get-Content "$data/app.log" -ErrorAction SilentlyContinue | Measure-Object -Line).Lines
           $p = Start-Process -FilePath $env:APP_EXE -PassThru
           $ok = $false
+          Write-Host "started pid=$($p.Id)"
           for ($i = 0; $i -lt 30; $i++) {
             Start-Sleep -Seconds 1
+            Write-Host "t=$i exited=$($p.HasExited) ok=$ok"
             if ($p.HasExited) { break }
             $url = Get-Content "$data/last_url.txt" -ErrorAction SilentlyContinue
-            if ($url) { try { Invoke-RestMethod "$($url)api/state" -TimeoutSec 5 | Out-Null; $ok = $true } catch {} }
+            if ($url) { try { Invoke-RestMethod "$($url)api/ping" -TimeoutSec 3 | Out-Null; $ok = $true } catch {} }
           }
           $alive = -not $p.HasExited
           if ($IsWindows) { Write-Host "Edge 앱 창:"; Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | Where-Object { $_.CommandLine -like "*--app=*" } | Select-Object -First 1 ProcessId | Out-String }

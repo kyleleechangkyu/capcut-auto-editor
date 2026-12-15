@@ -7,10 +7,8 @@
 #  - 앱 창은 Windows 에 늘 있는 Edge 의 앱 창 모드로 띄웁니다 (desktop/launcher.py).
 #    pywebview·pythonnet(.NET) 을 넣지 않으므로, 인터넷에서 받은 zip 의 DLL 차단 때문에
 #    앱이 안 켜지던 문제가 없고 크기도 줄어듭니다.
-#  - ffmpeg 는 공유 DLL 빌드(ffmpeg.exe·ffprobe.exe 가 같은 DLL 을 나눠 씀)를 넣어,
-#    정적 빌드 두 개를 넣을 때보다 훨씬 작습니다.
-# 빌드 전에 저장소 루트의 bin/ 에 ffmpeg.exe, ffprobe.exe 와 그 DLL 들을 넣어 둡니다
-# (GitHub Actions 의 desktop-build.yml 이 자동으로 받아 둡니다).
+#  - ffmpeg.exe·ffprobe.exe 를 넣지 않습니다. 영상 정보 읽기·소리 꺼내기·무음 찾기는
+#    음성 인식 엔진에 이미 딸려 오는 PyAV 로 합니다 (agent/audio.py). 그만큼 작아집니다.
 from pathlib import Path
 from PyInstaller.utils.hooks import collect_all, collect_submodules
 
@@ -21,14 +19,7 @@ datas = [
     (str(ROOT / "app" / "ui.html"), "app"),
     (str(ROOT / "agent" / "assets"), "agent/assets"),
 ]
-binaries = []
-bin_dir = ROOT / "bin"
-if bin_dir.is_dir():
-    for f in bin_dir.iterdir():
-        if f.suffix.lower() in (".exe", ".dll"):
-            binaries.append((str(f), "bin"))
-        elif f.suffix.lower() == ".txt":
-            datas.append((str(f), "bin"))
+binaries = []  # ffmpeg 실행 파일은 넣지 않음: 음성 인식 엔진에 딸린 PyAV 가 대신 처리 (agent/audio.py)
 
 hiddenimports = collect_submodules("agent") + ["app.server"]
 for pkg in ["faster_whisper", "ctranslate2", "pycapcut", "onnxruntime", "tokenizers",

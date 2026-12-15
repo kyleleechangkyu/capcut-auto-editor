@@ -250,7 +250,9 @@ def _result_payload(r) -> Dict[str, Any]:
 def _checks(cfg) -> List[Dict[str, Any]]:
     out = []
 
-    ff = paths.tool("ffmpeg") and paths.tool("ffprobe")
+    from agent import audio as audio_mod
+
+    ff = audio_mod.available()
     out.append({
         "key": "ffmpeg", "label": "ffmpeg", "ok": bool(ff),
         "hint": "" if ff else paths.install_hint(),
