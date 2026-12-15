@@ -149,37 +149,8 @@ jobs:
         timeout-minutes: 5
         run: |
           $data = if ($IsWindows) { "$env:LOCALAPPDATA\CapCut자동편집기" } else { "$env:HOME/Library/Application Support/CapCut자동편집기" }
-          Remove-Item "$data/last_url.txt" -ErrorAction SilentlyContinue
-          $before = (Get-Content "$data/app.log" -ErrorAction SilentlyContinue | Measure-Object -Line).Lines
-          $p = Start-Process -FilePath $env:APP_EXE -PassThru
-          $ok = $false
-          Write-Host "started pid=$($p.Id)"
-          for ($i = 0; $i -lt 30; $i++) {
-            Start-Sleep -Seconds 1
-            Write-Host "t=$i exited=$($p.HasExited) ok=$ok"
-            if ($p.HasExited) { break }
-            $url = Get-Content "$data/last_url.txt" -ErrorAction SilentlyContinue
-            if ($url) { try { Invoke-RestMethod "$($url)api/ping" -TimeoutSec 3 | Out-Null; $ok = $true } catch {} }
-          }
-          $alive = -not $p.HasExited
-          if ($IsWindows) { Write-Host "Edge 프로세스 수: $(@(Get-Process msedge -ErrorAction SilentlyContinue).Count)" }
-          $new = Get-Content "$data/app.log" -ErrorAction SilentlyContinue | Select-Object -Skip $before
-          Write-Host "---- app.log (이번 실행) ----"; $new
-          $starts = @($new | Where-Object { $_ -like "*자동편집기 시작*" }).Count
-          if ($alive -and -not $ok -and -not $IsWindows) {
-            Write-Host "---- 멈춘 위치 (sample) ----"
-            sample $p.Id 3 2>&1 | Select-String -Pattern "Thread_|Python|_Py|objc|webview|select|wait|lock" | Select-Object -First 80
-            Write-Host "---- app.log 전체 끝부분 ----"; Get-Content "$data/app.log" -ErrorAction SilentlyContinue | Select-Object -Last 30
-          }
-          if ($alive) { Stop-Process -Id $p.Id -Force }
-          if ($IsWindows) {  # 테스트가 띄운 Edge 앱 창 정리 (남아 있으면 이 단계가 끝나지 않음)
-            Stop-Process -Name msedge,identity_helper -Force -ErrorAction SilentlyContinue
-            Start-Sleep -Seconds 2
-            Write-Host "남은 Edge: $(@(Get-Process msedge -ErrorAction SilentlyContinue).Count)"
-          }
-          Write-Host "alive=$alive server=$ok starts=$starts"
-          if (-not ($alive -and $ok)) { throw "앱 창 모드가 유지되지 않음" }
-          if ($starts -ne 1) { throw "앱이 $starts 번 시작됨 (한 번이어야 함)" }
+          python -u tests/window_test.py --exe $env:APP_EXE --data $data
+          if ($LASTEXITCODE -ne 0) { throw "window test failed" }
 
       - name: zip
         run: |
