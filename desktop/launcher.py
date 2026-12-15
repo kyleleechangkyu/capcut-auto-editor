@@ -133,9 +133,14 @@ def _run_windows(url: str) -> None:
         ]
         try:
             # 앱과 따로 사는 프로세스로: 앱의 로그 파일·콘솔 핸들을 물려받지 않게
+            # (앱을 띄운 쪽이 작업 묶음(job)으로 감싸고 있으면 거기서도 떼어 냄. 안 되면 그냥 띄움)
             flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-            subprocess.Popen(args, close_fds=True, creationflags=flags, stdin=subprocess.DEVNULL,
-                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            kw = dict(close_fds=True, stdin=subprocess.DEVNULL,
+                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            try:
+                subprocess.Popen(args, creationflags=flags | 0x01000000, **kw)  # CREATE_BREAKAWAY_FROM_JOB
+            except OSError:
+                subprocess.Popen(args, creationflags=flags, **kw)
             print(f"Edge 앱 창으로 엽니다 ({w}x{h})", flush=True)
         except OSError as e:
             print(f"Edge 를 열지 못해 기본 브라우저로 엽니다: {e}", flush=True)
