@@ -55,6 +55,43 @@ class Api:
         return res[0] if isinstance(res, (list, tuple)) else str(res)
 
 
+def _unblock_bundled_files() -> None:
+    """Windows: 인터넷에서 받은 zip 을 탐색기로 풀면 모든 파일에 '인터넷에서 받은 파일' 표시
+    (Zone.Identifier 대체 스트림)가 붙고, .NET 이 그 표시가 붙은 Python.Runtime.dll 을 거부해
+    앱 창(pywebview → pythonnet)이 "Failed to resolve Python.Runtime.Loader.Initialize" 로
+    죽습니다. 창을 띄우기 전에 앱 폴더 안 파일들의 표시를 지웁니다(사용자 폴더라 권한 문제 없음)."""
+    if sys.platform != "win32" or not getattr(sys, "frozen", False):
+        return
+    base = getattr(sys, "_MEIPASS", None) or os.path.dirname(sys.executable)
+    removed = 0
+    for dirpath, _dirs, files in os.walk(base):
+        for name in files:
+            if not name.lower().endswith((".dll", ".pyd", ".exe")):
+                continue
+            try:
+                os.remove(os.path.join(dirpath, name) + ":Zone.Identifier")
+                removed += 1
+            except OSError:
+                pass  # 표시가 없거나(대부분) 지울 수 없음
+    if removed:
+        print(f"인터넷 다운로드 표시 해제: 파일 {removed}개", flush=True)
+
+
+def _open_in_browser(url: str, server_thread: threading.Thread) -> int:
+    """앱 창을 못 띄울 때: 죽지 않고 기본 브라우저로 같은 화면을 엽니다. 서버는 계속 돌아갑니다."""
+    import traceback
+    import webbrowser
+
+    print("앱 창을 열지 못해 기본 브라우저로 엽니다:", flush=True)
+    traceback.print_exc()
+    webbrowser.open(url)
+    try:
+        server_thread.join()  # 서버(뒤 스레드)가 도는 동안 앱을 살려 둠
+    except KeyboardInterrupt:
+        pass
+    return 0
+
+
 def _fit_to_screen(webview):
     """창을 화면 크기에 맞춰 가운데에 엽니다. 화면(ui.html)은 가로 1000px 이상이면 두 칸으로
     바뀌어 세로 약 700px 안에 다 들어가므로, 노트북 화면에서도 켜자마자 스크롤이 생기지 않습니다."""
@@ -85,18 +122,23 @@ def main() -> int:
             pass
         return 0
 
-    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    _unblock_bundled_files()
+    server_thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    server_thread.start()
 
-    import webview
+    try:
+        import webview
 
-    api = Api()
-    width, height, x, y = _fit_to_screen(webview)
-    api.window = webview.create_window(
-        "CapCut 자동편집기", url, js_api=api,
-        width=width, height=height, x=x, y=y, min_size=(900, 600),
-        background_color="#090909", text_select=True,
-    )
-    webview.start()
+        api = Api()
+        width, height, x, y = _fit_to_screen(webview)
+        api.window = webview.create_window(
+            "CapCut 자동편집기", url, js_api=api,
+            width=width, height=height, x=x, y=y, min_size=(900, 600),
+            background_color="#090909", text_select=True,
+        )
+        webview.start()
+    except Exception:  # noqa: BLE001 — 창 라이브러리가 안 되면 브라우저로라도
+        return _open_in_browser(url, server_thread)
     httpd.shutdown()
     print("종료했습니다.", flush=True)
     return 0
