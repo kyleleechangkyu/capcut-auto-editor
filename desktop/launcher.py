@@ -132,7 +132,10 @@ def _run_windows(url: str) -> None:
             "--disable-features=Translate",
         ]
         try:
-            subprocess.Popen(args, close_fds=True)
+            # 앱과 따로 사는 프로세스로: 앱의 로그 파일·콘솔 핸들을 물려받지 않게
+            flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+            subprocess.Popen(args, close_fds=True, creationflags=flags, stdin=subprocess.DEVNULL,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             print(f"Edge 앱 창으로 엽니다 ({w}x{h})", flush=True)
         except OSError as e:
             print(f"Edge 를 열지 못해 기본 브라우저로 엽니다: {e}", flush=True)
