@@ -3,6 +3,11 @@
 로컬 서버(app/server.py)를 뒤에서 띄우고, 그 화면을 브라우저 대신 앱 자체 창(pywebview)에
 보여줍니다. 창을 닫으면 앱이 끝납니다.
 
+Windows 는 pywebview 대신 Windows 에 늘 들어 있는 Edge 를 '앱 창' 모드(--app)로 띄웁니다.
+pywebview 의 Windows 창은 .NET(pythonnet) DLL 을 읽어야 하는데, 인터넷에서 받은 zip 을 풀면
+그 DLL 에 차단 표시가 붙어 앱이 아예 안 켜지는 일이 있었고, 묶음 크기도 커지기 때문입니다.
+Edge 창을 닫으면 화면의 신호(/api/ping)가 끊기고, 그걸 보고 앱이 스스로 꺼집니다.
+
 CAPCUT_AUTOEDITOR_HEADLESS=1 이면 창 없이 서버만 돌립니다(자동 테스트용).
 """
 
@@ -11,7 +16,10 @@ from __future__ import annotations
 import multiprocessing
 import os
 import sys
+import shutil
+import subprocess
 import threading
+import time
 from pathlib import Path
 
 # 앱으로 묶이면 라이브러리가 띄우는 보조 프로세스(multiprocessing)가 이 파일을 다시 실행합니다.
@@ -32,6 +40,8 @@ from agent import migrate  # noqa: E402
 migrate.run()  # korean_break 를 불러오기 전에 (예전 폴더의 형태소 분석기 경로를 알아야 함)
 
 from app import server  # noqa: E402
+
+import webbrowser  # noqa: E402
 
 VIDEO_TYPES = ("영상 파일 (*.mp4;*.mov;*.m4v;*.avi;*.mkv;*.webm)", "모든 파일 (*.*)")
 
@@ -70,6 +80,83 @@ def _fit_to_screen(webview):
     return w, h, max(0, (sw - w) // 2), max(0, (sh - h) // 2 - 10)
 
 
+# ---------------------------------------------------------------- Windows: Edge 앱 창
+
+PING_TIMEOUT = 45      # 화면 신호가 이만큼(초) 끊기면 창을 닫은 것으로 보고 끔
+FIRST_PING_WAIT = 180  # 처음 화면이 뜨기까지 기다리는 시간(초)
+
+
+def _edge_exe() -> str | None:
+    for env in ("ProgramFiles(x86)", "ProgramFiles", "LOCALAPPDATA"):
+        base = os.environ.get(env)
+        if base:
+            p = Path(base) / "Microsoft" / "Edge" / "Application" / "msedge.exe"
+            if p.is_file():
+                return str(p)
+    return shutil.which("msedge")
+
+
+def _win_work_area() -> tuple[int, int, int, int] | None:
+    """작업 표시줄을 뺀 화면 영역 (left, top, width, height)."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        rect = wintypes.RECT()
+        if ctypes.windll.user32.SystemParametersInfoW(0x0030, 0, ctypes.byref(rect), 0):  # SPI_GETWORKAREA
+            return rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top
+    except Exception:  # noqa: BLE001
+        pass
+    return None
+
+
+def _run_windows(url: str) -> None:
+    want_w, want_h = 1280, 860
+    area = _win_work_area()
+    if area:
+        ax, ay, aw, ah = area
+        w = max(900, min(want_w, aw - 40))
+        h = max(600, min(want_h, ah - 40))
+        x, y = ax + max(0, (aw - w) // 2), ay + max(0, (ah - h) // 2)
+    else:
+        w, h, x, y = want_w, 820, 80, 40
+
+    edge = _edge_exe()
+    if edge:
+        profile = paths.DATA_ROOT / "edge-profile"  # 이 앱 전용 (평소 쓰는 Edge 와 섞이지 않게)
+        args = [
+            edge, f"--app={url}", f"--user-data-dir={profile}",
+            f"--window-size={w},{h}", f"--window-position={x},{y}",
+            "--no-first-run", "--no-default-browser-check",
+            "--disable-background-timer-throttling", "--disable-renderer-backgrounding",
+            "--disable-features=Translate",
+        ]
+        try:
+            subprocess.Popen(args, close_fds=True)
+            print(f"Edge 앱 창으로 엽니다 ({w}x{h})", flush=True)
+        except OSError as e:
+            print(f"Edge 를 열지 못해 기본 브라우저로 엽니다: {e}", flush=True)
+            webbrowser.open(url)
+    else:
+        print("Edge 가 없어 기본 브라우저로 엽니다", flush=True)
+        webbrowser.open(url)
+
+    start = time.time()
+    while True:
+        time.sleep(2)
+        if server.busy():
+            continue
+        last = server.LAST_PING
+        now = time.time()
+        if last == 0:
+            if now - start > FIRST_PING_WAIT:
+                print("화면이 열리지 않아 끕니다", flush=True)
+                return
+        elif now - last > PING_TIMEOUT:
+            print("앱 창이 닫혀 끕니다", flush=True)
+            return
+
+
 def main() -> int:
     httpd, url = server.start_server()
     print(f"CapCut 자동편집기 시작: {url}", flush=True)
@@ -86,6 +173,12 @@ def main() -> int:
         return 0
 
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
+
+    if paths.IS_WIN:
+        _run_windows(url)
+        httpd.shutdown()
+        print("종료했습니다.", flush=True)
+        return 0
 
     import webview
 

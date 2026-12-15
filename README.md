@@ -88,7 +88,7 @@ CapCut의 텍스트 템플릿·말풍선·애니메이션은 코드로 만들 �
 ```
 CapCut 자동편집기.command   ← (맥) 이것만 더블클릭
 desktop/launcher.py        데스크탑 앱 진입점 (서버 + 앱 창, pywebview)
-desktop/capcut_auto_editor.spec  맥 .app / Windows exe 빌드 설정 (PyInstaller)
+desktop/mac.spec, desktop/windows.spec  맥 .app / Windows exe 빌드 설정 (PyInstaller)
 agent/migrate.py           데스크탑 앱 첫 실행 때 예전 .command 폴더 설정 이어받기
 tests/smoke_test.py        실행 중인 앱으로 편집을 끝까지 돌려보는 점검
 app/server.py              로컬 앱 서버

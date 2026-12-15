@@ -114,6 +114,16 @@ class Job:
 JOBS: Dict[str, Job] = {}
 JOBS_LOCK = threading.Lock()
 
+# 화면이 마지막으로 살아 있다고 알려 온 시각. Windows 앱은 Edge 창으로 화면을 띄우므로,
+# 창이 닫혔는지는 이 신호(/api/ping)가 끊긴 것으로 압니다 (desktop/launcher.py).
+LAST_PING = 0.0
+
+
+def busy() -> bool:
+    """편집 작업이 돌고 있으면 True (그동안은 앱을 끄지 않음)."""
+    with JOBS_LOCK:
+        return any(not j.done for j in JOBS.values())
+
 
 _LAST_SWEEP = 0.0
 
@@ -452,6 +462,12 @@ class Handler(BaseHTTPRequestHandler):
 
         if route in ("/", "/index.html"):
             self._file(APP_DIR / "ui.html")
+            return
+
+        if route == "/api/ping":
+            global LAST_PING
+            LAST_PING = time.time()
+            self._json({"ok": True})
             return
 
         if route == "/api/state":

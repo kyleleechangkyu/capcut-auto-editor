@@ -1,8 +1,8 @@
 # -*- mode: python ; coding: utf-8 -*-
-# 데스크탑 앱 빌드 설정 — 맥(.app)과 Windows(exe 폴더) 공용.
+# 맥 데스크탑 앱(.app) 빌드 설정. Windows 는 desktop/windows.spec 을 씁니다.
 #   pip install -r desktop/requirements.txt
-#   pyinstaller desktop/capcut_auto_editor.spec --noconfirm
-# 빌드 전에 저장소 루트의 bin/ 에 ffmpeg, ffprobe(Windows는 .exe)를 넣어 둡니다
+#   pyinstaller desktop/mac.spec --noconfirm
+# 빌드 전에 저장소 루트의 bin/ 에 ffmpeg, ffprobe 를 넣어 둡니다
 # (GitHub Actions 의 desktop-build.yml 이 자동으로 받아 둡니다).
 import sys
 from pathlib import Path

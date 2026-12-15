@@ -906,6 +906,10 @@ function showView(v){
 }
 
 boot();
+
+// 앱 창이 열려 있다는 신호. Windows 앱은 이 신호가 끊기면(창을 닫으면) 스스로 꺼집니다.
+function ping(){ fetch("/api/ping", {cache:"no-store"}).catch(() => {}); }
+ping(); setInterval(ping, 5000);
 </script>
 </body>
 </html>
